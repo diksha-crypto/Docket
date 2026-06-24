@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Docket — a running list of things to do</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   TOKENS
+   ============================================================ */
+:root{
+  --bg:        #0D1B2A;
+  --surface:   #16293D;
+  --surface-2: #1E3552;
+  --line:      #2C4A68;
+  --ink:       #E7EDF3;
+  --muted:     #8AA0B8;
+  --amber:     #E8A33D;
+  --clay:      #D8694F;
+  --sage:      #7FB88F;
+
+  --display: 'Big Shoulders Display', sans-serif;
+  --body:    'IBM Plex Sans', sans-serif;
+  --mono:    'IBM Plex Mono', monospace;
+}
+
+*,*::before,*::after{ box-sizing:border-box; }
+html,body{ margin:0; padding:0; }
+
+body{
+  min-height:100vh;
+  background:
+    radial-gradient(circle at 50% -10%, rgba(232,163,61,0.08), transparent 60%),
+    var(--bg);
+  font-family:var(--body);
+  color:var(--ink);
+  display:flex;
+  align-items:flex-start;
+  justify-content:center;
+  padding:48px 20px 80px;
+}
+
+button{ font-family:inherit; border:none; background:none; color:inherit; cursor:pointer; }
+input{ font-family:inherit; border:none; background:none; color:inherit; }
+
+:focus-visible{
+  outline:2px solid var(--amber);
+  outline-offset:2px;
+  border-radius:2px;
+}
+
+/* ============================================================
+   APP SHELL — the "ledger" card with a punched spine
+   ============================================================ */
+.app{
+  position:relative;
+  width:100%;
+  max-width:560px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:28px 28px 24px 44px;
+  box-shadow:0 30px 60px -20px rgba(0,0,0,0.5);
+}
+
+/* decorative punched spine along the left edge */
+.app::before{
+  content:'';
+  position:absolute;
+  left:0; top:0; bottom:0;
+  width:20px;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px, transparent 14px,
+      var(--bg) 14px, var(--bg) 22px
+    );
+  border-right:1px solid var(--line);
+  border-radius:10px 0 0 10px;
+}
+.app::after{
+  content:'';
+  position:absolute;
+  left:4px; top:0; bottom:0;
+  width:12px;
+  background:
+    repeating-radial-gradient(
+      circle at 6px 18px,
+      var(--bg) 0 4px,
+      transparent 4px 22px
+    );
+}
+
+/* ============================================================
+   HEADER
+   ============================================================ */
+.brand-row{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  margin-bottom:4px;
+}
+.brand{
+  font-family:var(--display);
+  font-weight:900;
+  font-size:34px;
+  letter-spacing:1px;
+  color:var(--ink);
+  margin:0;
+}
+.ticket-no{
+  font-family:var(--mono);
+  font-size:12px;
+  color:var(--muted);
+  letter-spacing:0.5px;
+  white-space:nowrap;
+}
+.tagline{
+  font-size:13px;
+  color:var(--muted);
+  margin:0 0 22px;
+  line-height:1.5;
+}
+
+/* ============================================================
+   ADD TASK FORM
+   ============================================================ */
+.add-form{
+  display:flex;
+  gap:8px;
+  margin-bottom:18px;
+}
+.add-input{
+  flex:1;
+  background:var(--surface-2);
+  border:1px solid var(--line);
+  border-radius:6px;
+  padding:11px 14px;
+  font-size:14.5px;
+  color:var(--ink);
+  transition:border-color 0.15s;
+}
+.add-input::placeholder{ color:var(--muted); }
+.add-input:focus-visible{ border-color:var(--amber); outline-offset:0; }
+
+.add-btn{
+  background:var(--amber);
+  color:#1A1208;
+  font-weight:600;
+  font-size:14px;
+  border-radius:6px;
+  padding:0 20px;
+  transition:filter 0.15s, transform 0.1s;
+}
+.add-btn:hover{ filter:brightness(1.08); }
+.add-btn:active{ transform:scale(0.97); }
+
+/* ============================================================
+   FILTER TABS
+   ============================================================ */
+.tabs{
+  display:flex;
+  gap:4px;
+  border-bottom:1px solid var(--line);
+  margin-bottom:14px;
+}
+.tab{
+  font-family:var(--mono);
+  font-size:11.5px;
+  letter-spacing:0.5px;
+  color:var(--muted);
+  padding:8px 12px 10px;
+  border-bottom:2px solid transparent;
+  transition:color 0.15s, border-color 0.15s;
+}
+.tab:hover{ color:var(--ink); }
+.tab.is-active{
+  color:var(--amber);
+  border-bottom-color:var(--amber);
+}
+.tab .count{
+  display:inline-block;
+  margin-left:5px;
+  color:inherit;
+  opacity:0.7;
+}
+
+/* ============================================================
+   TASK LIST
+   ============================================================ */
+.task-list{
+  list-style:none;
+  margin:0 0 16px;
+  padding:0;
+  min-height:40px;
+}
+
+.task{
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:11px 4px;
+  border-bottom:1px solid var(--line);
+  overflow:hidden;
+}
+.task:last-child{ border-bottom:none; }
+
+/* checkbox / "punch" ring */
+.task-check{
+  flex-shrink:0;
+  width:22px;
+  height:22px;
+  border-radius:50%;
+  border:1.5px solid var(--muted);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transition:border-color 0.2s, background-color 0.2s;
+}
+.task-check .mark{
+  font-size:12px;
+  line-height:1;
+  color:#0D1B2A;
+  transform:scale(0);
+  transition:transform 0.2s cubic-bezier(.34,1.56,.64,1);
+}
+.task.is-done .task-check{
+  border-color:var(--sage);
+  background:var(--sage);
+}
+.task.is-done .task-check .mark{ transform:scale(1); }
+
+/* task text + inline edit input */
+.task-body{ flex:1; min-width:0; }
+.task-text{
+  display:block;
+  font-size:14.5px;
+  color:var(--ink);
+  word-break:break-word;
+  cursor:text;
+  transition:color 0.2s;
+}
+.task.is-done .task-text{
+  color:var(--muted);
+  text-decoration:line-through;
+  text-decoration-color:var(--line);
+}
+.task-edit-input{
+  width:100%;
+  font-size:14.5px;
+  color:var(--ink);
+  background:var(--surface-2);
+  border:1px solid var(--amber);
+  border-radius:4px;
+  padding:4px 8px;
+  display:none;
+}
+.task.is-editing .task-text{ display:none; }
+.task.is-editing .task-edit-input{ display:block; }
+
+.task-time{
+  flex-shrink:0;
+  font-family:var(--mono);
+  font-size:10.5px;
+  color:var(--muted);
+  white-space:nowrap;
+}
+
+.task-delete{
+  flex-shrink:0;
+  width:22px;
+  height:22px;
+  border-radius:4px;
+  color:var(--muted);
+  font-size:13px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transition:color 0.15s, background-color 0.15s;
+}
+.task-delete:hover{
+  color:var(--clay);
+  background:rgba(216,105,79,0.12);
+}
+
+/* the stamp — appears once, when a task is freshly marked done */
+.stamp{
+  position:absolute;
+  right:38px;
+  top:50%;
+  font-family:var(--display);
+  font-weight:900;
+  font-size:11px;
+  letter-spacing:2px;
+  color:var(--sage);
+  border:1.5px solid var(--sage);
+  border-radius:3px;
+  padding:1px 6px;
+  opacity:0;
+  pointer-events:none;
+  transform:translateY(-50%) rotate(-9deg) scale(1);
+}
+.task.is-done .stamp{ opacity:0.55; }
+.task.stamping .stamp{
+  animation:stampIn 0.42s cubic-bezier(.32,1.9,.6,1) forwards;
+}
+@keyframes stampIn{
+  0%   { opacity:0; transform:translateY(-50%) rotate(-9deg) scale(2.4); }
+  60%  { opacity:0.8; transform:translateY(-50%) rotate(-9deg) scale(0.92); }
+  100% { opacity:0.55; transform:translateY(-50%) rotate(-9deg) scale(1); }
+}
+
+/* leaving animation when a task is deleted */
+.task.is-leaving{
+  animation:leaveRow 0.18s ease forwards;
+}
+@keyframes leaveRow{
+  to{ opacity:0; transform:translateX(8px); max-height:0; padding-top:0; padding-bottom:0; }
+}
+
+/* ============================================================
+   EMPTY STATE
+   ============================================================ */
+.empty-state{
+  padding:28px 4px;
+  text-align:center;
+  color:var(--muted);
+  font-size:13.5px;
+  line-height:1.6;
+  list-style:none;
+}
+.empty-state strong{ color:var(--ink); }
+
+/* ============================================================
+   FOOTER
+   ============================================================ */
+.footer{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding-top:14px;
+  border-top:1px solid var(--line);
+}
+.stats{
+  font-family:var(--mono);
+  font-size:11.5px;
+  color:var(--muted);
+}
+.clear-btn{
+  font-family:var(--mono);
+  font-size:11.5px;
+  letter-spacing:0.3px;
+  color:var(--clay);
+  text-decoration:underline;
+  text-decoration-color:transparent;
+  transition:text-decoration-color 0.15s, opacity 0.15s;
+}
+.clear-btn:hover:not(:disabled){ text-decoration-color:var(--clay); }
+.clear-btn:disabled{ color:var(--line); cursor:default; }
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media (max-width:480px){
+  .app{ padding:24px 20px 20px 36px; }
+  .brand{ font-size:28px; }
+  .task-time{ display:none; }
+  .stamp{ right:32px; font-size:9.5px; }
+}
+
+/* ============================================================
+   REDUCED MOTION
+   ============================================================ */
+@media (prefers-reduced-motion: reduce){
+  .task.stamping .stamp{ animation:none; opacity:0.55; transform:translateY(-50%) rotate(-9deg) scale(1); }
+  .task.is-leaving{ animation:none; display:none; }
+  *{ transition:none !important; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="brand-row">
+    <h1 class="brand">DOCKET</h1>
+    <span class="ticket-no" id="ticketNo">No. 0000</span>
+  </div>
+  <p class="tagline">things to do, things done — tracked and stamped automatically.</p>
+
+  <form class="add-form" id="addForm" autocomplete="off">
+    <input
+      type="text"
+      class="add-input"
+      id="addInput"
+      placeholder="Add a task…"
+      maxlength="140"
+      aria-label="New task"
+    >
+    <button type="submit" class="add-btn">Add</button>
+  </form>
+
+  <div class="tabs" id="tabs" role="tablist">
+    <button class="tab is-active" data-filter="all" role="tab" aria-selected="true">
+      ALL <span class="count" id="countAll">0</span>
+    </button>
+    <button class="tab" data-filter="active" role="tab" aria-selected="false">
+      ACTIVE <span class="count" id="countActive">0</span>
+    </button>
+    <button class="tab" data-filter="completed" role="tab" aria-selected="false">
+      DONE <span class="count" id="countCompleted">0</span>
+    </button>
+  </div>
+
+  <ul class="task-list" id="taskList"></ul>
+
+  <div class="footer">
+    <span class="stats" id="stats">0 open · 0 done</span>
+    <button class="clear-btn" id="clearBtn" disabled>Clear completed</button>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   DOCKET — client-side task manager
+   Demonstrates: CRUD, localStorage persistence, filtering,
+   delegated event handling, dynamic DOM rendering.
+   ================================================================ */
+
+// ---------------------------------------------------------------
+// STORAGE KEYS
+// ---------------------------------------------------------------
+const STORAGE_TASKS  = 'docket.tasks';
+const STORAGE_TICKET = 'docket.ticketNo';
+const STORAGE_FILTER = 'docket.filter';
+
+// ---------------------------------------------------------------
+// STATE
+// ---------------------------------------------------------------
+let tasks = [];           // [{ id, text, completed, createdAt }]
+let ticketNo = 0;         // total tasks ever created — never decrements
+let currentFilter = 'all';// 'all' | 'active' | 'completed'
+let lastStampedId = null; // tracks which task should play the stamp animation
+
+// ---------------------------------------------------------------
+// DOM REFERENCES
+// ---------------------------------------------------------------
+const addForm     = document.getElementById('addForm');
+const addInput    = document.getElementById('addInput');
+const tabsEl      = document.getElementById('tabs');
+const taskListEl  = document.getElementById('taskList');
+const statsEl     = document.getElementById('stats');
+const clearBtn    = document.getElementById('clearBtn');
+const ticketNoEl  = document.getElementById('ticketNo');
+const countAllEl       = document.getElementById('countAll');
+const countActiveEl    = document.getElementById('countActive');
+const countCompletedEl = document.getElementById('countCompleted');
+
+// ---------------------------------------------------------------
+// PERSISTENCE — load & save to localStorage
+// ---------------------------------------------------------------
+function loadState(){
+  try{
+    const rawTasks = localStorage.getItem(STORAGE_TASKS);
+    tasks = rawTasks ? JSON.parse(rawTasks) : [];
+  }catch(err){
+    console.warn('Docket: could not parse saved tasks, starting fresh.', err);
+    tasks = [];
+  }
+
+  const rawTicket = localStorage.getItem(STORAGE_TICKET);
+  ticketNo = rawTicket ? (parseInt(rawTicket, 10) || 0) : 0;
+
+  const rawFilter = localStorage.getItem(STORAGE_FILTER);
+  if(rawFilter === 'all' || rawFilter === 'active' || rawFilter === 'completed'){
+    currentFilter = rawFilter;
+  }
+}
+
+function saveState(){
+  localStorage.setItem(STORAGE_TASKS, JSON.stringify(tasks));
+  localStorage.setItem(STORAGE_TICKET, String(ticketNo));
+  localStorage.setItem(STORAGE_FILTER, currentFilter);
+}
+
+// ---------------------------------------------------------------
+// ID GENERATION
+// ---------------------------------------------------------------
+function generateId(){
+  if(window.crypto && typeof window.crypto.randomUUID === 'function'){
+    return window.crypto.randomUUID();
+  }
+  return 't_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
+}
+
+// ---------------------------------------------------------------
+// CRUD OPERATIONS
+// ---------------------------------------------------------------
+
+// CREATE
+function createTask(text){
+  const trimmed = text.trim();
+  if(!trimmed) return;
+
+  ticketNo += 1;
+  tasks.push({
+    id: generateId(),
+    text: trimmed,
+    completed: false,
+    createdAt: Date.now()
+  });
+
+  saveState();
+  render();
+}
+
+// UPDATE — toggle completion
+function toggleTask(id){
+  const task = tasks.find(t => t.id === id);
+  if(!task) return;
+
+  task.completed = !task.completed;
+  lastStampedId = task.completed ? id : null;
+
+  saveState();
+  render();
+}
+
+// UPDATE — edit text
+function updateTaskText(id, newText){
+  const task = tasks.find(t => t.id === id);
+  if(!task) return;
+
+  const trimmed = newText.trim();
+  if(trimmed && trimmed !== task.text){
+    task.text = trimmed;
+    saveState();
+  }
+  render();
+}
+
+// DELETE
+function deleteTask(id){
+  const li = taskListEl.querySelector(`[data-id="${id}"]`);
+
+  // play a quick leave animation before actually removing from state
+  if(li){
+    li.classList.add('is-leaving');
+    li.addEventListener('animationend', () => {
+      tasks = tasks.filter(t => t.id !== id);
+      saveState();
+      render();
+    }, { once: true });
+
+    // fallback in case animationend doesn't fire (reduced motion etc.)
+    setTimeout(() => {
+      if(document.body.contains(li)){
+        tasks = tasks.filter(t => t.id !== id);
+        saveState();
+        render();
+      }
+    }, 250);
+  }else{
+    tasks = tasks.filter(t => t.id !== id);
+    saveState();
+    render();
+  }
+}
+
+// DELETE — bulk clear completed
+function clearCompleted(){
+  tasks = tasks.filter(t => !t.completed);
+  saveState();
+  render();
+}
+
+// ---------------------------------------------------------------
+// FILTERING
+// ---------------------------------------------------------------
+function setFilter(filterName){
+  currentFilter = filterName;
+  saveState();
+  render();
+}
+
+function getFilteredTasks(){
+  if(currentFilter === 'active')    return tasks.filter(t => !t.completed);
+  if(currentFilter === 'completed') return tasks.filter(t =>  t.completed);
+  return tasks;
+}
+
+// ---------------------------------------------------------------
+// TIME FORMATTING
+// ---------------------------------------------------------------
+function formatTimestamp(ms){
+  const date = new Date(ms);
+  const now  = new Date();
+
+  const isToday =
+    date.getDate() === now.getDate() &&
+    date.getMonth() === now.getMonth() &&
+    date.getFullYear() === now.getFullYear();
+
+  if(isToday){
+    return date.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+  }
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday =
+    date.getDate() === yesterday.getDate() &&
+    date.getMonth() === yesterday.getMonth() &&
+    date.getFullYear() === yesterday.getFullYear();
+
+  if(isYesterday) return 'Yesterday';
+
+  return date.toLocaleDateString([], { month:'short', day:'numeric' });
+}
+
+// ---------------------------------------------------------------
+// RENDERING
+// ---------------------------------------------------------------
+function render(){
+  const filtered = getFilteredTasks();
+
+  // -- empty state or task rows --
+  if(filtered.length === 0){
+    taskListEl.innerHTML = '';
+    taskListEl.appendChild(buildEmptyState());
+  }else{
+    taskListEl.innerHTML = '';
+    filtered.forEach(task => {
+      taskListEl.appendChild(buildTaskRow(task));
+    });
+  }
+
+  // -- play stamp animation on the freshly-completed row, if any --
+  if(lastStampedId){
+    const row = taskListEl.querySelector(`[data-id="${lastStampedId}"]`);
+    if(row) row.classList.add('stamping');
+    lastStampedId = null;
+  }
+
+  // -- tab counts + active state --
+  const activeCount    = tasks.filter(t => !t.completed).length;
+  const completedCount = tasks.filter(t =>  t.completed).length;
+
+  countAllEl.textContent       = tasks.length;
+  countActiveEl.textContent    = activeCount;
+  countCompletedEl.textContent = completedCount;
+
+  tabsEl.querySelectorAll('.tab').forEach(tab => {
+    const isActive = tab.dataset.filter === currentFilter;
+    tab.classList.toggle('is-active', isActive);
+    tab.setAttribute('aria-selected', String(isActive));
+  });
+
+  // -- footer stats --
+  statsEl.textContent = `${activeCount} open · ${completedCount} done`;
+  clearBtn.disabled = completedCount === 0;
+
+  // -- ticket number --
+  ticketNoEl.textContent = 'No. ' + String(ticketNo).padStart(4, '0');
+}
+
+function buildTaskRow(task){
+  const li = document.createElement('li');
+  li.className = 'task' + (task.completed ? ' is-done' : '');
+  li.dataset.id = task.id;
+
+  li.innerHTML = `
+    <button class="task-check" data-action="toggle" aria-label="Mark task complete">
+      <span class="mark">✓</span>
+    </button>
+    <div class="task-body">
+      <span class="task-text" data-action="start-edit">${escapeHtml(task.text)}</span>
+      <input class="task-edit-input" type="text" value="${escapeHtml(task.text)}" maxlength="140">
+    </div>
+    <time class="task-time">${formatTimestamp(task.createdAt)}</time>
+    <button class="task-delete" data-action="delete" aria-label="Delete task">✕</button>
+    <span class="stamp" aria-hidden="true">DONE</span>
+  `;
+
+  return li;
+}
+
+function buildEmptyState(){
+  const li = document.createElement('li');
+  li.className = 'empty-state';
+
+  const messages = {
+    all:       'No tasks yet — <strong>add one above</strong> to get started.',
+    active:    'Nothing active right now — <strong>nice work.</strong>',
+    completed: 'Nothing completed yet — <strong>finish a task</strong> to see it here.'
+  };
+
+  li.innerHTML = messages[currentFilter] || messages.all;
+  return li;
+}
+
+// basic HTML escaping so task text can't break the markup or inject scripts
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ---------------------------------------------------------------
+// INLINE EDIT HELPERS
+// ---------------------------------------------------------------
+function startEdit(li){
+  const textEl  = li.querySelector('.task-text');
+  const inputEl = li.querySelector('.task-edit-input');
+
+  li.classList.add('is-editing');
+  inputEl.value = textEl.textContent;
+  inputEl.focus();
+  inputEl.select();
+}
+
+function commitEdit(li){
+  const id      = li.dataset.id;
+  const inputEl = li.querySelector('.task-edit-input');
+  updateTaskText(id, inputEl.value);
+}
+
+function cancelEdit(li){
+  li.classList.remove('is-editing');
+}
+
+// ---------------------------------------------------------------
+// EVENT WIRING — all delegated where possible
+// ---------------------------------------------------------------
+
+// Add task
+addForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  createTask(addInput.value);
+  addInput.value = '';
+  addInput.focus();
+});
+
+// Filter tabs — delegated click
+tabsEl.addEventListener('click', (e) => {
+  const tab = e.target.closest('.tab');
+  if(!tab) return;
+  setFilter(tab.dataset.filter);
+});
+
+// Task list — delegated click (toggle complete, delete, start edit)
+taskListEl.addEventListener('click', (e) => {
+  const actionEl = e.target.closest('[data-action]');
+  if(!actionEl) return;
+
+  const li = actionEl.closest('.task');
+  if(!li) return;
+
+  const id = li.dataset.id;
+  const action = actionEl.dataset.action;
+
+  if(action === 'toggle')          toggleTask(id);
+  else if(action === 'delete')     deleteTask(id);
+  else if(action === 'start-edit') startEdit(li);
+});
+
+// Task list — delegated keydown (commit / cancel inline edit)
+taskListEl.addEventListener('keydown', (e) => {
+  if(!e.target.classList.contains('task-edit-input')) return;
+  const li = e.target.closest('.task');
+  if(!li) return;
+
+  if(e.key === 'Enter'){
+    e.preventDefault();
+    commitEdit(li);
+  }else if(e.key === 'Escape'){
+    e.preventDefault();
+    cancelEdit(li);
+  }
+});
+
+// Task list — delegated blur (commit edit when focus leaves the input)
+// 'blur' doesn't bubble, so we use the capture phase to still delegate it.
+taskListEl.addEventListener('blur', (e) => {
+  if(!e.target.classList.contains('task-edit-input')) return;
+  const li = e.target.closest('.task');
+  if(li && li.classList.contains('is-editing')) commitEdit(li);
+}, true);
+
+// Clear completed
+clearBtn.addEventListener('click', clearCompleted);
+
+// ---------------------------------------------------------------
+// INIT
+// ---------------------------------------------------------------
+loadState();
+render();
+</script>
+</body>
+</html>
